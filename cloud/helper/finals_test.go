@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 )
 
 func completeTestOverview() LeagueOverview {
@@ -295,5 +296,49 @@ func TestFinalHTMLShowsPartialChampionAndMultiplePlayableGames(t *testing.T) {
 	}
 	if strings.Contains(html, "LIGAMEISTER") {
 		t.Fatal("running season must not be labelled LIGAMEISTER")
+	}
+}
+
+func TestFinalMatchDetailsRenderLikeRegularMatch(t *testing.T) {
+	avg1, avg2 := 48.77, 43.72
+	first1, first2 := 52.56, 49.12
+	co1, co2 := 20.0, 10.0
+	st := &FinalState{
+		Available: true, RegularLocked: true, Status: "running", SeasonName: "Saison Test",
+		Progress: LeagueProgress{CompletedMatches: 30, ExpectedMatches: 30, MatchdaysComplete: 10, PairingsComplete: 15, PairingsExpected: 15},
+		Fixtures: []FinalFixture{
+			{ID: "place56", Order: 1, Label: "Spiel um Platz 5/6", Player1: "E", Player2: "F", Status: "ready"},
+			{ID: "semi1", Order: 2, Label: "Halbfinale 1", Player1: "MARCO", Player2: "MAXI", Status: "completed", Winner: "MARCO", Loser: "MAXI", Score: []int{4, 2}, MatchID: "01a23d97-938f-7ee0-95fe-1cd37a99d00e"},
+			{ID: "semi2", Order: 3, Label: "Halbfinale 2", Status: "ready"},
+			{ID: "third", Order: 4, Label: "Spiel um Platz 3", Status: "locked"},
+			{ID: "final", Order: 5, Label: "Finale", Status: "locked"},
+		},
+	}
+	details := map[string]MatchOverview{
+		"semi1": {
+			MatchID: "01a23d97-938f-7ee0-95fe-1cd37a99d00e",
+			Date:    time.Date(2026, 12, 3, 21, 0, 0, 0, time.UTC),
+			Player1: "MARCO", Player2: "MAXI", Alias1: "motto87", Alias2: "Max",
+			Score1: 4, Score2: 2, Winner: "MARCO",
+			Avg1: &avg1, Avg2: &avg2, First91: &first1, First92: &first2, Checkout1: &co1, Checkout2: &co2,
+			CheckoutHits1: 4, CheckoutAttempts1: 20, CheckoutHits2: 2, CheckoutAttempts2: 20,
+			Scores57P1: 15, Scores57P2: 10, Scores95P1: 5, Scores95P2: 3, Scores114P1: 2, Scores114P2: 1,
+			Scores133P1: 1, Scores133P2: 0, Scores171P1: 1, Scores171P2: 0, Scores174P1: 0, Scores174P2: 0,
+			Scores177P1: 0, Scores177P2: 0, OneEighties1: 1, OneEighties2: 0, HF1: 96, HF2: 80, Darts1: 180, Darts2: 190,
+			ScoringKnown1: map[string]bool{"scores57Plus": true, "scores95Plus": true, "scores114Plus": true, "scores133Plus": true, "scores171": true, "scores174": true, "scores177": true, "oneEighties": true},
+			ScoringKnown2: map[string]bool{"scores57Plus": true, "scores95Plus": true, "scores114Plus": true, "scores133Plus": true, "scores171": true, "scores174": true, "scores177": true, "oneEighties": true},
+			Highlights1:   PlayerHighlights{ShortLegs: []HighlightItem{{Darts: 22, Leg: 6}}},
+		},
+	}
+	var b strings.Builder
+	writeFinalSectionHTML(&b, st, details)
+	h := b.String()
+	for _, want := range []string{"Finalspiele · Matchdetails", "Statistik ▾", "Average", "First 9", "Checkout", "Höchstes Finish", "57+", "95+", "114+", "133+", "171", "174", "177", "180", "Darts", "Highlights", "22 Darts · Leg 6", "Match bei Autodarts öffnen"} {
+		if !strings.Contains(h, want) {
+			t.Fatalf("final detail HTML missing %q", want)
+		}
+	}
+	if !strings.Contains(h, "01a23d97-938f-7ee0-95fe-1cd37a99d00e") {
+		t.Fatal("final detail HTML missing Autodarts match link")
 	}
 }

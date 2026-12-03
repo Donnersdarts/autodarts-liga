@@ -1034,7 +1034,123 @@ func finalPlacements(st *FinalState) []string {
 	return []string{st.Fixtures[4].Winner, st.Fixtures[4].Loser, st.Fixtures[3].Winner, st.Fixtures[3].Loser, st.Fixtures[0].Winner, st.Fixtures[0].Loser}
 }
 
-func writeFinalSectionHTML(b *strings.Builder, st *FinalState) {
+func finalMatchOverviews(st *FinalState, files map[string]FinalMatchFile) map[string]MatchOverview {
+	out := map[string]MatchOverview{}
+	if st == nil {
+		return out
+	}
+	for _, f := range st.Fixtures {
+		fm, ok := files[f.ID]
+		if !ok || fm.Walkover {
+			continue
+		}
+		var raw OverviewMatch
+		if json.Unmarshal(fm.Match, &raw) != nil || raw.Walkover {
+			continue
+		}
+		ov := makeLeagueOverview(st.LeagueName, st.SeasonID, st.SeasonName, false, []OverviewMatch{raw})
+		if len(ov.Matches) == 1 {
+			out[f.ID] = ov.Matches[0]
+		}
+	}
+	return out
+}
+
+func writeFinalMatchDetailsHTML(b *strings.Builder, st *FinalState, details map[string]MatchOverview) {
+	if st == nil || !st.Available {
+		return
+	}
+	completed := 0
+	for _, f := range st.Fixtures {
+		if f.Status == "completed" && !f.Walkover {
+			if _, ok := details[f.ID]; ok {
+				completed++
+			}
+		}
+	}
+	if completed == 0 {
+		return
+	}
+	b.WriteString(`<div class="panel"><h2>Finalspiele · Matchdetails</h2><div class="final-stats-note">Ein Finalspiel antippen, um dieselbe Detailauswertung wie in der regulären Ligarunde zu öffnen. Die Werte bleiben vollständig von der regulären Saisonstatistik getrennt.</div><div class="matches final-match-details">`)
+	for _, f := range st.Fixtures {
+		if f.Status != "completed" || f.Walkover {
+			continue
+		}
+		m, ok := details[f.ID]
+		if !ok {
+			continue
+		}
+		winner := m.Winner
+		if winner == "" {
+			winner = f.Winner
+		}
+		floatText := func(v *float64, decimals int) string {
+			if v == nil {
+				return "–"
+			}
+			return fmt.Sprintf("%.*f", decimals, *v)
+		}
+		coText := func(pct *float64, hits, attempts int) string {
+			if attempts > 0 {
+				return fmt.Sprintf("%s %% (%d/%d)", floatText(pct, 1), hits, attempts)
+			}
+			if pct != nil {
+				return floatText(pct, 1) + " %"
+			}
+			return "–"
+		}
+		hf := func(v int) string {
+			if v > 0 {
+				return fmt.Sprintf("%d", v)
+			}
+			return "–"
+		}
+		scoreText := func(ok bool, v int) string {
+			if !ok {
+				return "–"
+			}
+			return fmt.Sprintf("%d", v)
+		}
+		dateSummary := formatDateDE(m.Date)
+		if strings.TrimSpace(dateSummary) == "" {
+			dateSummary = "Finalspieltag"
+		}
+		scoreSummary := fmt.Sprintf("%d : %d", m.Score1, m.Score2)
+		matchURL := "https://play.autodarts.com/history/matches/" + m.MatchID
+		fmt.Fprintf(b, `<details class="match-detail final-match-detail"><summary><div class="match"><div class="tag">F %d</div><div class="date muted">%s</div><div>%s</div><div class="score">%s</div><div>%s</div><div class="winnerLabel"><span class="muted">Sieger </span><span class="winner">%s</span><div class="stats-toggle">Statistik ▾</div></div></div></summary>`, f.Order, htmlE(dateSummary), htmlE(m.Player1), htmlE(scoreSummary), htmlE(m.Player2), htmlE(winner))
+		fmt.Fprintf(b, `<div class="detail"><div class="muted" style="margin-bottom:10px"><b>%s</b></div><div class="detail-head"><div class="detail-player"><b>%s</b><span>%s</span></div><div class="detail-player"><b>%s</b><span>%s</span></div></div>`, htmlE(f.Label), htmlE(m.Player1), htmlE(m.Alias1), htmlE(m.Player2), htmlE(m.Alias2))
+		rows := [][3]string{
+			{"Average", floatText(m.Avg1, 2), floatText(m.Avg2, 2)},
+			{"First 9", floatText(m.First91, 2), floatText(m.First92, 2)},
+			{"Checkout", coText(m.Checkout1, m.CheckoutHits1, m.CheckoutAttempts1), coText(m.Checkout2, m.CheckoutHits2, m.CheckoutAttempts2)},
+			{"Höchstes Finish", hf(m.HF1), hf(m.HF2)},
+			{"57+", scoreText(m.ScoringKnown1["scores57Plus"], m.Scores57P1), scoreText(m.ScoringKnown2["scores57Plus"], m.Scores57P2)},
+			{"95+", scoreText(m.ScoringKnown1["scores95Plus"], m.Scores95P1), scoreText(m.ScoringKnown2["scores95Plus"], m.Scores95P2)},
+			{"114+", scoreText(m.ScoringKnown1["scores114Plus"], m.Scores114P1), scoreText(m.ScoringKnown2["scores114Plus"], m.Scores114P2)},
+			{"133+", scoreText(m.ScoringKnown1["scores133Plus"], m.Scores133P1), scoreText(m.ScoringKnown2["scores133Plus"], m.Scores133P2)},
+			{"171", scoreText(m.ScoringKnown1["scores171"], m.Scores171P1), scoreText(m.ScoringKnown2["scores171"], m.Scores171P2)},
+			{"174", scoreText(m.ScoringKnown1["scores174"], m.Scores174P1), scoreText(m.ScoringKnown2["scores174"], m.Scores174P2)},
+			{"177", scoreText(m.ScoringKnown1["scores177"], m.Scores177P1), scoreText(m.ScoringKnown2["scores177"], m.Scores177P2)},
+			{"180", scoreText(m.ScoringKnown1["oneEighties"], m.OneEighties1), scoreText(m.ScoringKnown2["oneEighties"], m.OneEighties2)},
+			{"Darts", fmt.Sprintf("%d", m.Darts1), fmt.Sprintf("%d", m.Darts2)},
+		}
+		b.WriteString(`<div class="stat-table">`)
+		for _, r := range rows {
+			fmt.Fprintf(b, `<div class="stat-row"><div class="stat-cell stat-value">%s</div><div class="stat-cell stat-label">%s</div><div class="stat-cell stat-value">%s</div></div>`, htmlE(r[1]), htmlE(r[0]), htmlE(r[2]))
+		}
+		b.WriteString(`</div>`)
+		if hasWebHighlights(m.Highlights1) || hasWebHighlights(m.Highlights2) {
+			b.WriteString(`<div class="highlights"><div class="highlights-title">Highlights</div><div class="highlight-grid">`)
+			writeHighlightPlayerHTML(b, m.Player1, m.Highlights1)
+			writeHighlightPlayerHTML(b, m.Player2, m.Highlights2)
+			b.WriteString(`</div></div>`)
+		}
+		b.WriteString(`<a class="autodarts-link" target="_blank" rel="noopener" href="` + htmlE(matchURL) + `">Match bei Autodarts öffnen ↗</a></div></details>`)
+	}
+	b.WriteString(`</div></div>`)
+}
+
+func writeFinalSectionHTML(b *strings.Builder, st *FinalState, detailsOpt ...map[string]MatchOverview) {
 	if st == nil {
 		return
 	}
@@ -1129,6 +1245,11 @@ func writeFinalSectionHTML(b *strings.Builder, st *FinalState) {
 		}
 	}
 	b.WriteString(`</div>`)
+	var details map[string]MatchOverview
+	if len(detailsOpt) > 0 {
+		details = detailsOpt[0]
+	}
+	writeFinalMatchDetailsHTML(b, st, details)
 	b.WriteString(`<div class="panel"><h2>Finalspieltag · Statistik</h2><div class="final-stats-note">Diese Werte enthalten ausschließlich tatsächlich gespielte Finalspiele. Kampflose Wertungen erzeugen keine künstlichen Dartstatistiken und die reguläre Saisonstatistik bleibt unverändert.</div>`)
 	if len(st.FinalStats) == 0 {
 		b.WriteString(`<div class="muted">Noch keine tatsächlich gespielten Finalmatches mit Statistik.</div></div>`)

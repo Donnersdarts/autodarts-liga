@@ -122,9 +122,10 @@ type LeagueHistory struct {
 }
 
 type OverviewExtras struct {
-	History  LeagueHistory
-	Schedule []ScheduleRow
-	Health   LeagueHealth
+	History      LeagueHistory
+	Schedule     []ScheduleRow
+	Health       LeagueHealth
+	FinalMatches map[string]MatchOverview
 }
 
 func playerByName(ov LeagueOverview, name string) (PlayerOverview, bool) {

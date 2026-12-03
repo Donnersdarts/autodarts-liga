@@ -678,7 +678,7 @@ func (s *Server) generateOverviewForLeague(league string) {
 		health := buildLeagueHealth(s, ov, scheduleRows, st)
 		htmlPath := filepath.Join(dir, "season-"+safeOverviewPart(season.ID)+".html")
 		xlsxPath := filepath.Join(dir, "Liga-Übersicht_"+safeOverviewPart(season.Name)+".xlsx")
-		extra := OverviewExtras{History: history, Schedule: scheduleRows, Health: health}
+		extra := OverviewExtras{History: history, Schedule: scheduleRows, Health: health, FinalMatches: finalMatchOverviews(st, s.readFinalMatchFiles(season.ID))}
 		if err := writeHTMLOverview(htmlPath, ov, reg.Seasons, reg.CurrentSeasonID, st, extra); err != nil {
 			log.Printf("HTML-Übersicht %s: %v", season.Name, err)
 		}
@@ -1198,7 +1198,7 @@ func writeHTMLOverview(path string, ov LeagueOverview, seasons []SeasonInfo, cur
 	writeAwardHistoryHTML(&b, extra.History)
 	b.WriteString(`</div>`)
 	b.WriteString(`<div id="tab-finale" class="dashboard-tab-panel" role="tabpanel"><div class="dashboard-intro">Finalspieltag und separate Finalstatistik. Während der Liga bleibt dieser Bereich kompakt im Hintergrund.</div>`)
-	writeFinalSectionHTML(&b, finalState)
+	writeFinalSectionHTML(&b, finalState, extra.FinalMatches)
 	b.WriteString(`</div>`)
 	b.WriteString(`<script id="liga-dashboard-js">(function(){const buttons=[...document.querySelectorAll('.dashboard-tab')],panels=[...document.querySelectorAll('.dashboard-tab-panel')];let active='';function openTab(name,focus){active=name||'';buttons.forEach(x=>{const on=!!active&&x.dataset.tab===active;x.classList.toggle('active',on);x.setAttribute('aria-selected',on?'true':'false');});panels.forEach(x=>x.classList.toggle('active',!!active&&x.id==='tab-'+active));if(focus&&active){const p=document.getElementById('tab-'+active);if(p)p.scrollIntoView({behavior:'smooth',block:'start'});}try{history.replaceState(null,'',active?'#'+active:location.pathname+location.search)}catch(e){}}buttons.forEach(x=>x.addEventListener('click',()=>openTab(active===x.dataset.tab?'':x.dataset.tab,true)));const hash=location.hash.replace('#','');if(['spielplan','statistiken','historie','finale'].includes(hash))openTab(hash,false);})();</script></div></body></html>`)
 	return writeAtomic(path, []byte(b.String()), 0o644)
