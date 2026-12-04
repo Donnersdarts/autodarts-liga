@@ -1,10 +1,7 @@
-name: Autodarts Liga – Cloud-Veröffentlichung (Liga-Dashboard 0.11.4 · Finalspiel-Matchdetails)
+name: Autodarts Liga – Manuelle Cloud-Veröffentlichung (Liga-Dashboard 0.11.6 · Finalschutz)
 
 on:
   workflow_dispatch:
-  schedule:
-    # Alle 5 Minuten, leicht versetzt zum Stundenbeginn.
-    - cron: '2-59/5 * * * *'
 
 permissions:
   contents: read
@@ -19,7 +16,6 @@ jobs:
   publish:
     name: OneDrive lesen → Liga bauen → Webseite veröffentlichen
     runs-on: ubuntu-latest
-    if: github.event_name == 'workflow_dispatch' || vars.LIGA_PUBLISH_ENABLED == 'true'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -47,7 +43,7 @@ jobs:
           chmod +x "$RUNNER_TEMP/rclone-bin/rclone"
           echo "$RUNNER_TEMP/rclone-bin" >> "$GITHUB_PATH"
 
-      - name: OneDrive vollständig lesen und Liga mit Liga-Dashboard 0.11.4 · Finalspiel-Matchdetails bauen
+      - name: OneDrive vollständig lesen und Liga mit Liga-Dashboard 0.11.6 · manueller Veröffentlichung + Finalschutz bauen
         shell: bash
         env:
           LIGA_RCLONE_CONFIG_B64: ${{ secrets.LIGA_RCLONE_CONFIG_B64 }}
@@ -74,7 +70,15 @@ jobs:
           grep -q 'data-tab="historie"' site/index.html
           grep -q 'data-tab="finale"' site/index.html
           if grep -q 'System-Gesundheit' site/index.html; then echo 'FEHLER: Systemgesundheit darf nicht auf der Homepage sichtbar sein.' >&2; exit 4; fi
-          echo 'OK: Das aktuelle OneDrive-Build-Artefakt mit kompaktem Liga-Dashboard, Spielplan, Live-Awards und Finalspieltag liegt vollständig vor.'
+          python3 - <<'PY'
+          import json
+          info=json.load(open('site/build-info.json', encoding='utf-8'))
+          assert info.get('version') == '0.11.6', info
+          assert info.get('finalPublishProtection') is True, info
+          assert int(info.get('renderedFinalCount',0)) >= int(info.get('finalMatchFileCount',0)), info
+          print('OK: Finalschutz aktiv:', info.get('activeSeasonId'), str(info.get('finalMatchFileCount'))+'/5')
+          PY
+          echo 'OK: Das aktuelle OneDrive-Build-Artefakt mit Finalrunden-Rückschrittschutz liegt vollständig vor.'
           cat site/build-info.json
 
       - name: Prüf-Artefakt speichern
@@ -85,16 +89,13 @@ jobs:
           retention-days: 2
 
       - name: GitHub Pages vorbereiten
-        if: vars.LIGA_PUBLISH_ENABLED == 'true'
         uses: actions/configure-pages@v5
 
       - name: Exakt dieses Build als Pages-Artefakt hochladen
-        if: vars.LIGA_PUBLISH_ENABLED == 'true'
         uses: actions/upload-pages-artifact@v4
         with:
           path: site
 
       - name: Webseite erst nach erfolgreichem OneDrive-Build veröffentlichen
-        if: vars.LIGA_PUBLISH_ENABLED == 'true'
         id: deployment
         uses: actions/deploy-pages@v4

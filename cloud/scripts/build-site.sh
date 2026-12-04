@@ -61,7 +61,7 @@ DATA_SHA="${DATA_FINGERPRINT%% *}"
 DATA_FILES="${DATA_FINGERPRINT##* }"
 MATCH_FILES="$(find "$WORK/app/Liga-Daten/Matches" -maxdepth 1 -type f -name '*.json' 2>/dev/null | wc -l | tr -d ' ')"
 
-echo '3/5 Cloud-Helper 0.11.4 (Finalspiel-Matchdetails) wird gebaut ...'
+echo '3/6 Cloud-Helper 0.11.6 (Finalschutz) wird gebaut ...'
 (cd "$ROOT/cloud/helper" && GO111MODULE=off go test ./... && GO111MODULE=off go build -o "$WORK/AutodartsLigaSyncHelper" .)
 
 python3 - "$WORK/usercfg/AutodartsLigaSync/config.json" "$WORK/app/Liga-Daten" <<'PY'
@@ -87,7 +87,7 @@ if [[ "$READY" != 1 ]]; then
     exit 3
 fi
 
-echo '4/5 Liga-Webseite inklusive Finalspieltag wird neu erzeugt ...'
+echo '4/6 Liga-Webseite inklusive Finalspieltag wird neu erzeugt ...'
 if ! curl -fsS -X POST --max-time 90 http://127.0.0.1:17653/api/overview -o "$WORK/overview-status.json"; then
     echo 'FEHLER: Auswertung fehlgeschlagen.' >&2
     cat "$WORK/helper.log" >&2
@@ -109,7 +109,7 @@ find "$WORK/app" -maxdepth 1 -type f -name 'abschluss-*.html' -exec cp {} "$ROOT
 
 # Spielplan aus OneDrive/Liga-Daten/Spielplan.csv wieder einfügen.
 # Nur lesend: die CSV und Matchdaten im OneDrive-Arbeitskopie werden nicht verändert.
-echo '4b/5 Spielplan wird aus OneDrive in die Homepage eingefügt ...'
+echo '4b/6 Spielplan wird aus OneDrive in die Homepage eingefügt ...'
 python3 "$ROOT/cloud/scripts/insert-spielplan.py" "$ROOT/site" "$WORK/app/Liga-Daten"
 
 # Vorhandenen Auto-Refresh aus dem bisherigen Cloud-Stand weiterverwenden, falls installiert.
@@ -147,12 +147,19 @@ if grep -q 'System-Gesundheit' "$ROOT/site/index.html"; then
     exit 4
 fi
 
-python3 - "$ROOT/site/build-info.json" "$DATA_SHA" "$DATA_FILES" "$MATCH_FILES" <<'PY'
+echo '5/6 Finalrunden-Rückschrittschutz · manueller Publish wird geprüft ...'
+PUBLIC_SITE_URL="${LIGA_PUBLIC_SITE_URL:-https://donnersdarts.github.io/autodarts-liga/}"
+python3 "$ROOT/cloud/scripts/verify-final-publish.py" \
+    "$WORK/app/Liga-Daten" "$ROOT/site/index.html" "$WORK/final-protection.json" \
+    --public-url "$PUBLIC_SITE_URL"
+
+python3 - "$ROOT/site/build-info.json" "$DATA_SHA" "$DATA_FILES" "$MATCH_FILES" "$WORK/final-protection.json" <<'PY'
 import datetime, json, os, pathlib, sys
 out = pathlib.Path(sys.argv[1])
+final_meta = json.load(open(sys.argv[5], encoding='utf-8'))
 data = {
     'format': 'autodarts-liga-cloud-build',
-    'version': '0.11.4',
+    'version': '0.11.6',
     'generatedAtUtc': datetime.datetime.now(datetime.timezone.utc).isoformat(),
     'githubSha': os.environ.get('GITHUB_SHA',''),
     'oneDriveDataSha256': sys.argv[2],
@@ -168,11 +175,12 @@ data = {
     'healthCheckVisibleOnHomepage': False,
     'dashboardTabs': ['spielplan','statistiken','historie','finale'],
     'historicalSeasonsSupport': True,
+    **final_meta,
 }
 out.write_text(json.dumps(data, ensure_ascii=False, indent=2)+'\n', encoding='utf-8')
 PY
 
-echo '5/5 Build ist vollständig. Erst jetzt darf GitHub Pages veröffentlichen.'
+echo '6/6 Build ist vollständig und gegen Finalrunden-Rückschritt geprüft. Erst jetzt darf GitHub Pages veröffentlichen.'
 echo "OneDrive-Fingerprint: $DATA_SHA"
 echo "OneDrive-Dateien: $DATA_FILES | reguläre Matchdateien: $MATCH_FILES"
 echo "Saisonseiten: $(find "$ROOT/site" -maxdepth 1 -name 'season-*.html' | wc -l | tr -d ' ') | Abschlussseiten: $(find "$ROOT/site" -maxdepth 1 -name 'abschluss-*.html' | wc -l | tr -d ' ')"
