@@ -46,7 +46,13 @@ func TestSeasonStartScheduledPlayers(t *testing.T) {
 			t.Fatalf("missing %s", needle)
 		}
 	}
+	if strings.Contains(string(b), "≥0*") || strings.Contains(string(b), "mindestens ein Match hat unvollständige Scoring-Daten") {
+		t.Fatal("false incomplete scoring for empty season")
+	}
 	for _, p := range ov.Players {
+		if !p.ScoringKnown["oneEighties"] || !p.ScoringComplete {
+			t.Fatal("unknown zero scores")
+		}
 		if !strings.Contains(string(b), p.Name) || p.Matches != 0 {
 			t.Fatalf("invalid %v", p)
 		}

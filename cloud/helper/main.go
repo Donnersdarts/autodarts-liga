@@ -18,7 +18,7 @@ import (
 
 const (
 	appName       = "Autodarts Liga Sync Helper"
-	appVersion    = "0.11.7"
+	appVersion    = "0.11.7.1"
 	listenAddress = "127.0.0.1:17653"
 )
 
@@ -144,6 +144,7 @@ func main() {
 	mux.HandleFunc("/api/seasons", srv.handleSeasons)
 	mux.HandleFunc("/api/seasons/create", srv.handleSeasonCreate)
 	mux.HandleFunc("/api/finals", srv.handleFinals)
+	mux.HandleFunc("/api/schedule", srv.handleSchedule)
 	mux.HandleFunc("/api/final-match", srv.handleFinalMatch)
 	mux.HandleFunc("/api/walkover", srv.handleWalkover)
 	mux.HandleFunc("/api/overview", srv.handleOverview)
@@ -169,7 +170,7 @@ func main() {
 		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      30 * time.Second,
+		WriteTimeout:      180 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
 	if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {

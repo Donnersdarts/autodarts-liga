@@ -731,6 +731,28 @@ func (s *Server) handleFinals(w http.ResponseWriter, r *http.Request) {
 			selected = append(selected, row)
 		}
 	}
+	if st != nil && st.Status == "locked" && len(selected) > 0 {
+		names := map[string]string{}
+		for _, name := range st.Progress.Players {
+			names[keyName(name)] = name
+		}
+		for _, row := range selected {
+			for _, name := range []string{row.Player1, row.Player2} {
+				if k := keyName(name); k != "" {
+					names[k] = name
+				}
+			}
+		}
+		st.Progress.Players = nil
+		for _, name := range names {
+			st.Progress.Players = append(st.Progress.Players, name)
+		}
+		sort.Strings(st.Progress.Players)
+		st.Progress.PlayerCount = len(names)
+		if len(names) == expectedLeaguePlayers && st.Progress.CompletedMatches < expectedLeagueMatches {
+			st.Progress.Reason = fmt.Sprintf("%d von %d Ligaspielen abgeschlossen", st.Progress.CompletedMatches, expectedLeagueMatches)
+		}
+	}
 	response := map[string]any{"ok": true, "season": season, "final": st, "scheduleRows": selected}
 	if scheduleErr != nil {
 		response["scheduleError"] = scheduleErr.Error()
@@ -1271,4 +1293,38 @@ func writeFinalSectionHTML(b *strings.Builder, st *FinalState, detailsOpt ...map
 		fmt.Fprintf(b, `<tr><td><b>%s</b></td><td>%d</td><td>%d</td><td>%d</td><td>%d:%d</td><td>%+d</td><td>%.2f</td><td>%.1f %%</td><td>%d</td><td>%d</td><td>%d</td><td>%d</td><td>%d</td><td>%d</td><td>%d</td><td>%d</td></tr>`, htmlE(p.Name), p.Matches, p.Wins, p.Losses, p.LegsFor, p.LegsAgainst, p.LegDiff, p.Average, p.CheckoutPct, p.Scores95Plus, p.Scores114Plus, p.Scores133Plus, p.Scores171, p.Scores174, p.Scores177, p.OneEighties, p.HighFinish)
 	}
 	b.WriteString(`</tbody></table></div>`)
+}
+
+func (s *Server) handleSchedule(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		methodNotAllowed(w)
+		return
+	}
+	league := strings.TrimSpace(r.URL.Query().Get("league"))
+	reg, err := s.ensureSeasonRegistry(league)
+	if err != nil {
+		writeJSON(w, 400, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	sid := strings.TrimSpace(r.URL.Query().Get("season"))
+	if sid == "" {
+		sid = reg.CurrentSeasonID
+	}
+	season, ok := seasonByID(reg, sid)
+	if !ok {
+		writeJSON(w, 404, map[string]any{"ok": false, "error": "Saison nicht gefunden"})
+		return
+	}
+	rows, err := readScheduleCSV(filepath.Join(s.basePath(), "Spielplan.csv"))
+	if err != nil {
+		writeJSON(w, 500, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	selected := []ScheduleRow{}
+	for _, row := range rows {
+		if row.Season == sid {
+			selected = append(selected, row)
+		}
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "season": season, "scheduleRows": selected})
 }

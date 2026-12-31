@@ -267,7 +267,7 @@ func safeOverviewPart(v string) string {
 	return out
 }
 
-func (s *Server) collectOverviewMatches(league, seasonID string) ([]OverviewMatch, error) {
+func (s *Server) collectOverviewMatches(league, seasonID string, unreadable ...*int) ([]OverviewMatch, error) {
 	base := s.basePath()
 	if base == "" {
 		return nil, errorsNew("Liga-Datenordner ist noch nicht eingerichtet")
@@ -293,10 +293,17 @@ func (s *Server) collectOverviewMatches(league, seasonID string) ([]OverviewMatc
 		}
 		b, err := os.ReadFile(filepath.Join(dir, e.Name()))
 		if err != nil {
+			if len(unreadable) > 0 {
+				*unreadable[0]++
+			}
 			continue
 		}
 		var mf MatchFile
-		if json.Unmarshal(b, &mf) != nil || mf.Format != "autodarts-match-analytics-league-match" {
+		decodeErr := json.Unmarshal(b, &mf)
+		if decodeErr != nil && len(unreadable) > 0 {
+			*unreadable[0]++
+		}
+		if decodeErr != nil || mf.Format != "autodarts-match-analytics-league-match" {
 			continue
 		}
 		if strings.ToLower(strings.TrimSpace(mf.League.Name)) != leagueNorm {
@@ -1074,7 +1081,21 @@ func writeHTMLOverview(path string, ov LeagueOverview, seasons []SeasonInfo, cur
 			return "–"
 		}())
 	}
-	b.WriteString(`</tbody></table><div class="muted" style="margin-top:9px">Scoring exklusiv: 95+ = 95–113 · 114+ = 114–132 · 133+ = 133–170 · 171 / 174 / 177 / 180 jeweils exakt. „≥ Zahl*“ = bisher nachweisbarer Mindestwert; mindestens ein Match hat unvollständige Scoring-Daten. Dieser Wert ist KEIN vollständiger Saisonwert. Betroffene Spiele im GitHub-Actions-Protokoll ermitteln und erneut mit vollständiger Wurfhistorie auswerten.</div></div>`)
+	b.WriteString(`</tbody></table><div class="muted" style="margin-top:9px">Scoring exklusiv: 95+ = 95–113 · 114+ = 114–132 · 133+ = 133–170 · 171 / 174 / 177 / 180 jeweils exakt.`)
+	incomplete := false
+	for _, p := range ov.Players {
+		if p.Matches > 0 {
+			for _, key := range []string{"scores95Plus", "scores114Plus", "scores133Plus", "scores171", "scores174", "scores177", "oneEighties"} {
+				if !p.ScoringKnown[key] {
+					incomplete = true
+				}
+			}
+		}
+	}
+	if incomplete {
+		b.WriteString(` „≥ Zahl*“ = bisher nachweisbarer Mindestwert; mindestens ein Match hat unvollständige Scoring-Daten. Dieser Wert ist KEIN vollständiger Saisonwert. Betroffene Spiele im GitHub-Actions-Protokoll ermitteln und erneut mit vollständiger Wurfhistorie auswerten.`)
+	}
+	b.WriteString(`</div></div>`)
 	writeSeasonAwardsHTML(&b, finalState)
 	b.WriteString(`<div class="dashboard-nav" role="tablist" aria-label="Liga-Bereiche"><button class="dashboard-tab" type="button" role="tab" aria-selected="false" data-tab="spielplan">Spielplan</button><button class="dashboard-tab" type="button" role="tab" aria-selected="false" data-tab="statistiken">Statistiken</button><button class="dashboard-tab" type="button" role="tab" aria-selected="false" data-tab="historie">Historie</button><button class="dashboard-tab" type="button" role="tab" aria-selected="false" data-tab="finale">Finalrunde</button></div>`)
 	b.WriteString(`<div id="tab-spielplan" class="dashboard-tab-panel" role="tabpanel"><div class="dashboard-intro">Kompletter Saisonspielplan. Standardmäßig ist der nächste offene Spieltag aufgeklappt.</div><!-- LIGA_SPIELPLAN_SLOT --></div>`)
@@ -1441,7 +1462,7 @@ func overviewWithScheduledPlayers(ov LeagueOverview, rows []ScheduleRow) LeagueO
 			k := keyName(n)
 			if k != "" && !seen[k] {
 				seen[k] = true
-				ov.Players = append(ov.Players, PlayerOverview{Name: n})
+				ov.Players = append(ov.Players, PlayerOverview{Name: n, ScoringComplete: true, ScoringKnown: map[string]bool{"scores57Plus": true, "scores95Plus": true, "scores114Plus": true, "scores133Plus": true, "scores171": true, "scores174": true, "scores177": true, "oneEighties": true}})
 			}
 		}
 	}

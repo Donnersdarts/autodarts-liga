@@ -1,4 +1,4 @@
-name: Autodarts Liga – Manuelle Cloud-Veröffentlichung (Liga-Dashboard 0.11.7 · Finalschutz)
+name: Autodarts Liga – Manuelle Cloud-Veröffentlichung (Liga-Dashboard 0.11.7.1 · Finalschutz)
 
 on:
   workflow_dispatch:
@@ -43,7 +43,7 @@ jobs:
           chmod +x "$RUNNER_TEMP/rclone-bin/rclone"
           echo "$RUNNER_TEMP/rclone-bin" >> "$GITHUB_PATH"
 
-      - name: OneDrive vollständig lesen und Liga mit Liga-Dashboard 0.11.7 · manueller Veröffentlichung + Finalschutz bauen
+      - name: OneDrive vollständig lesen und Liga mit Liga-Dashboard 0.11.7.1 · manueller Veröffentlichung + Finalschutz bauen
         shell: bash
         env:
           LIGA_RCLONE_CONFIG_B64: ${{ secrets.LIGA_RCLONE_CONFIG_B64 }}
@@ -73,7 +73,7 @@ jobs:
           python3 - <<'PY'
           import json
           info=json.load(open('site/build-info.json', encoding='utf-8'))
-          assert info.get('version') == '0.11.7', info
+          assert info.get('version') == '0.11.7.1', info
           assert info.get('finalPublishProtection') is True, info
           assert int(info.get('renderedFinalCount',0)) >= int(info.get('finalMatchFileCount',0)), info
           print('OK: Finalschutz aktiv:', info.get('activeSeasonId'), str(info.get('finalMatchFileCount'))+'/5')

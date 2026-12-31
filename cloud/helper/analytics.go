@@ -624,7 +624,7 @@ func currentMatchdayView(ov LeagueOverview, schedule []ScheduleRow) MatchdayView
 	return v
 }
 
-func buildLeagueHealth(s *Server, ov LeagueOverview, schedule []ScheduleRow, st *FinalState) LeagueHealth {
+func buildLeagueHealth(s *Server, ov LeagueOverview, schedule []ScheduleRow, st *FinalState, scannedUnreadable ...int) LeagueHealth {
 	checks := []HealthCheck{}
 	add := func(label string, ok bool, detail string) {
 		checks = append(checks, HealthCheck{Label: label, OK: ok, Detail: detail})
@@ -668,7 +668,9 @@ func buildLeagueHealth(s *Server, ov LeagueOverview, schedule []ScheduleRow, st 
 	structureOK := progress.PlayerCount <= expectedLeaguePlayers && progress.CompletedMatches <= expectedLeagueMatches
 	add("Ligadaten", structureOK, fmt.Sprintf("%d/30 Spiele · %d/6 Spieler", progress.CompletedMatches, progress.PlayerCount))
 	unreadable := 0
-	if base != "" {
+	if len(scannedUnreadable) > 0 {
+		unreadable = scannedUnreadable[0]
+	} else if base != "" {
 		entries, _ := os.ReadDir(filepath.Join(base, "Matches"))
 		for _, e := range entries {
 			if e.IsDir() || !strings.HasSuffix(strings.ToLower(e.Name()), ".json") {
@@ -963,15 +965,25 @@ func (s *Server) handleLeagueHealth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	season, _ := currentSeason(reg)
-	raw, err := s.collectOverviewMatches(league, season.ID)
+	unreadable := 0
+	raw, err := s.collectOverviewMatches(league, season.ID, &unreadable)
 	if err != nil {
 		writeJSON(w, 500, map[string]any{"ok": false, "error": err.Error()})
 		return
 	}
 	ov := makeLeagueOverview(league, season.ID, season.Name, true, raw)
 	rows, _ := readScheduleCSV(filepath.Join(s.basePath(), "Spielplan.csv"))
-	st, _ := s.ensureFinalStateForOverview(ov)
-	h := buildLeagueHealth(s, overviewWithScheduledPlayers(ov, rows), rows, st)
+	// Health is diagnostic only: never reconcile/write finals or wait for finalMu.
+	st, finalErr := s.loadFinalState(season.ID)
+	if os.IsNotExist(finalErr) {
+		st = previewFinalState(ov)
+		finalErr = nil
+	}
+	h := buildLeagueHealth(s, overviewWithScheduledPlayers(ov, rows), rows, st, unreadable)
+	if finalErr != nil {
+		h.OK = false
+		h.Checks = append(h.Checks, HealthCheck{Label: "Finalstatus", OK: false, Detail: finalErr.Error()})
+	}
 	writeJSON(w, 200, map[string]any{"ok": true, "health": h})
 }
 
