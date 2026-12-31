@@ -724,7 +724,18 @@ func (s *Server) handleFinals(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "season": season, "final": st})
+	rows, scheduleErr := readScheduleCSV(filepath.Join(s.basePath(), "Spielplan.csv"))
+	selected := []ScheduleRow{}
+	for _, row := range rows {
+		if row.Season == season.ID {
+			selected = append(selected, row)
+		}
+	}
+	response := map[string]any{"ok": true, "season": season, "final": st, "scheduleRows": selected}
+	if scheduleErr != nil {
+		response["scheduleError"] = scheduleErr.Error()
+	}
+	writeJSON(w, http.StatusOK, response)
 }
 
 func fixtureExpectedPlayers(f *FinalFixture) []string {

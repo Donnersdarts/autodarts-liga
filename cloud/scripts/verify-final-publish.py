@@ -124,8 +124,12 @@ def main():
             live_count=int(live.get('finalMatchFileCount'))
         except Exception:
             live_count=None
-    if live_count is None:
+    if live_count is None and isinstance(live,dict) and str(live.get("activeSeasonId") or "") == season:
         live_count=public_final_count_from_html(args.public_url)
+    if not isinstance(live,dict) or not str(live.get('activeSeasonId') or '').strip():
+        unidentified=public_final_count_from_html(args.public_url)
+        if unidentified is not None and unidentified > expected:
+            raise SystemExit('ABBRUCH Finalschutz: veröffentlichte Finalspiele ohne eindeutige Saison-ID; bitte Build-Metadaten prüfen.')
     if live_count is not None and live_count > expected:
         raise SystemExit(f'ABBRUCH Finalschutz: veröffentlichte Homepage kennt bereits {live_count} Finalspiele, der aktuelle OneDrive-Snapshot aber nur {expected}. Vermutlich temporärer Sync-Rückschritt. Bestehende Homepage bleibt online.')
 

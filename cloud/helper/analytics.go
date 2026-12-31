@@ -488,6 +488,9 @@ func buildLeagueHistory(reg SeasonRegistry, overviews map[string]LeagueOverview,
 }
 
 func buildFormRanking(ov LeagueOverview) []FormPlayer {
+	if len(ov.Matches) == 0 {
+		return nil
+	}
 	by := map[string][]MatchOverview{}
 	names := map[string]string{}
 	matches := append([]MatchOverview(nil), ov.Matches...)
@@ -968,7 +971,7 @@ func (s *Server) handleLeagueHealth(w http.ResponseWriter, r *http.Request) {
 	ov := makeLeagueOverview(league, season.ID, season.Name, true, raw)
 	rows, _ := readScheduleCSV(filepath.Join(s.basePath(), "Spielplan.csv"))
 	st, _ := s.ensureFinalStateForOverview(ov)
-	h := buildLeagueHealth(s, ov, rows, st)
+	h := buildLeagueHealth(s, overviewWithScheduledPlayers(ov, rows), rows, st)
 	writeJSON(w, 200, map[string]any{"ok": true, "health": h})
 }
 

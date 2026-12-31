@@ -675,6 +675,7 @@ func (s *Server) generateOverviewForLeague(league string) {
 			continue
 		}
 		st := finalStates[season.ID]
+		ov = overviewWithScheduledPlayers(ov, scheduleRows)
 		health := buildLeagueHealth(s, ov, scheduleRows, st)
 		htmlPath := filepath.Join(dir, "season-"+safeOverviewPart(season.ID)+".html")
 		xlsxPath := filepath.Join(dir, "Liga-Übersicht_"+safeOverviewPart(season.Name)+".xlsx")
@@ -1423,4 +1424,39 @@ func createXLSX(path string, sheets []xSheet) error {
 		return err
 	}
 	return writeAtomic(path, buf.Bytes(), 0o644)
+}
+
+func overviewWithScheduledPlayers(ov LeagueOverview, rows []ScheduleRow) LeagueOverview {
+	ov.Players = append([]PlayerOverview(nil), ov.Players...)
+	seen := map[string]bool{}
+	for _, p := range ov.Players {
+		seen[keyName(p.Name)] = true
+	}
+	for _, r := range rows {
+		if r.Season != ov.SeasonID {
+			continue
+		}
+		for _, n := range []string{r.Player1, r.Player2} {
+			n = cleanPlayerName(n)
+			k := keyName(n)
+			if k != "" && !seen[k] {
+				seen[k] = true
+				ov.Players = append(ov.Players, PlayerOverview{Name: n})
+			}
+		}
+	}
+	sort.SliceStable(ov.Players, func(i, j int) bool {
+		a, b := ov.Players[i], ov.Players[j]
+		if a.Wins != b.Wins {
+			return a.Wins > b.Wins
+		}
+		if a.LegDiff != b.LegDiff {
+			return a.LegDiff > b.LegDiff
+		}
+		if a.Average != b.Average {
+			return a.Average > b.Average
+		}
+		return keyName(a.Name) < keyName(b.Name)
+	})
+	return ov
 }

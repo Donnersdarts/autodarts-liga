@@ -61,7 +61,7 @@ DATA_SHA="${DATA_FINGERPRINT%% *}"
 DATA_FILES="${DATA_FINGERPRINT##* }"
 MATCH_FILES="$(find "$WORK/app/Liga-Daten/Matches" -maxdepth 1 -type f -name '*.json' 2>/dev/null | wc -l | tr -d ' ')"
 
-echo '3/6 Cloud-Helper 0.11.6 (Finalschutz) wird gebaut ...'
+echo '3/6 Cloud-Helper 0.11.7 (Finalschutz) wird gebaut ...'
 (cd "$ROOT/cloud/helper" && GO111MODULE=off go test ./... && GO111MODULE=off go build -o "$WORK/AutodartsLigaSyncHelper" .)
 
 python3 - "$WORK/usercfg/AutodartsLigaSync/config.json" "$WORK/app/Liga-Daten" <<'PY'
@@ -159,7 +159,7 @@ out = pathlib.Path(sys.argv[1])
 final_meta = json.load(open(sys.argv[5], encoding='utf-8'))
 data = {
     'format': 'autodarts-liga-cloud-build',
-    'version': '0.11.6',
+    'version': '0.11.7',
     'generatedAtUtc': datetime.datetime.now(datetime.timezone.utc).isoformat(),
     'githubSha': os.environ.get('GITHUB_SHA',''),
     'oneDriveDataSha256': sys.argv[2],

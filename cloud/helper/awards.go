@@ -269,7 +269,7 @@ func writeSeasonAwardsHTML(b *strings.Builder, st *FinalState) {
 		expected = 30
 	}
 	if len(st.SeasonAwards) == 0 {
-		b.WriteString(`<div class="panel season-awards"><h2>🏅 Saison-Awards · ` + htmlE(st.SeasonName) + `</h2><div class="season-awards-note">Live-Stand: Noch keine regulären Ligaspiele mit auswertbaren Daten vorhanden.</div></div>`)
+		b.WriteString(`<div class="panel season-awards"><h2>🏅 Saison-Awards · ` + htmlE(st.SeasonName) + `</h2><div class="season-awards-note">LIVE · aktueller Stand: Noch keine regulären Ligaspiele mit auswertbaren Daten vorhanden.</div></div>`)
 		return
 	}
 	phase := "LIVE · aktueller Stand"
